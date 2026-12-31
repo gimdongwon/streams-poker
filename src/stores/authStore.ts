@@ -100,6 +100,7 @@ export const useAuthStore = create<AuthStore>()(
           const res = await fetch("/api/auth/guest", { method: "POST" });
           const data = await res.json();
           if (!res.ok) return;
+          logLogin("guest");
           set({ user: data.user, isLoggedIn: true, forcedOut: false });
         } catch {
           // 오프라인 등 — 무시 (다음 진입 시 재시도)

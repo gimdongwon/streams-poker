@@ -1,5 +1,6 @@
 "use client";
 
+import { flushWebEvents } from "@/lib/analytics";
 import { useSyncExternalStore } from "react";
 import Script from "next/script";
 import { Capacitor } from "@capacitor/core";
@@ -38,7 +39,8 @@ export const AnalyticsScripts = () => {
         src={`https://www.googletagmanager.com/gtag/js?id=${GA_TRACKING_ID}`}
         strategy="afterInteractive"
       />
-      <Script id="google-analytics" strategy="afterInteractive">
+      {/* Next calls onReady before appending inline scripts. Wait for gtag config. */}
+      <Script id="google-analytics" onReady={() => queueMicrotask(flushWebEvents)} strategy="afterInteractive">
         {`
           window.dataLayer = window.dataLayer || [];
           function gtag(){dataLayer.push(arguments);}

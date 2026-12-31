@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingRound } from "@/components/game/PendingRound";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -242,6 +243,7 @@ const LobbyPage = () => {
 
   return (
     <div className="min-h-[100dvh] bg-void flex flex-col items-center p-3 pb-16 overflow-auto safe-pad-x">
+      <PendingRound id={user.id} nickname={user.nickname} />
       {/* 공지사항 (조건 충족 시 자동 노출 — 하루 보지 않기/세션 닫기 반영) */}
       <NoticeModal auto />
 
