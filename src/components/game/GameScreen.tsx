@@ -7,7 +7,7 @@ import { useRoomStore } from "@/stores/roomStore";
 import type { SlotIndex } from "@/types/game";
 import { evaluateSlots, calculateTotalScore } from "@/lib/poker/evaluator";
 import { maybeShowInterstitialAfterGame } from "@/lib/ads";
-import { logGameComplete } from "@/lib/analytics";
+import { logEvent, logGameComplete } from "@/lib/analytics";
 import { trackGameForReview, maybeRequestReview } from "@/lib/review";
 import { claimReferralIfPending } from "@/lib/referral";
 import { EmoteLayer } from "./EmoteLayer";
@@ -87,6 +87,17 @@ export const GameScreen = ({
       startGame();
     }
   }, [phase, mode, multiDeck, externalDeck, startGame, startGameWithDeck]);
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (phase === "idle") {
+      started.current = false;
+      resultSoundPlayedRef.current = false;
+    } else if (phase === "playing" && currentRound === 1 && !started.current) {
+      started.current = true;
+      void logEvent("game_start", { mode });
+    }
+  }, [phase, currentRound, mode]);
 
   // Round progression: single auto-advance, multi emit placed
   useEffect(() => {
@@ -183,7 +194,8 @@ export const GameScreen = ({
     if (phase !== "game_over" || resultSoundPlayedRef.current) return;
     resultSoundPlayedRef.current = true;
 
-    logGameComplete(mode, score);
+    const finalScore = calculateTotalScore(evaluateSlots(slots));
+    logGameComplete(mode, finalScore);
     trackGameForReview();
 
     // 초대 링크로 온 유저의 "첫 게임 완료" 보상 청구 (기록 저장이 서버에 닿을 시간을 두고).
@@ -195,7 +207,7 @@ export const GameScreen = ({
     let won = false;
     if (mode !== "multi") {
       playSound("win");
-      won = score >= 100;
+      won = finalScore >= 100;
     } else {
       const myResult = playerResults.find((r) => r.isMe);
       won = myResult?.rank === 1;
@@ -209,15 +221,19 @@ export const GameScreen = ({
         maybeRequestReview();
       }, 2500);
     }
-  }, [phase, mode, playerResults, score, playerId]);
+  }, [phase, mode, playerResults, slots, playerId]);
 
   const handlePlace = useCallback(
     (index: SlotIndex) => {
       if (phase === "playing") {
+        const state = useGameStore.getState();
+        if (state.phase === "playing" && state.currentRound === 1 && !state.slots[index].card) {
+          void logEvent("first_card_placed", { mode });
+        }
         placeCard(index);
       }
     },
-    [phase, placeCard]
+    [phase, placeCard, mode]
   );
 
   const handleKeyDown = useCallback(
@@ -246,6 +262,7 @@ export const GameScreen = ({
   const handleSinglePlayAgain = async () => {
     // 싱글 "한번 더"도 판수에 포함 — N판마다 전면 광고 후 다음 판 시작.
     await maybeShowInterstitialAfterGame();
+    void logEvent("game_restart", { mode });
     hasSavedRef.current = false;
     resetGame();
   };
