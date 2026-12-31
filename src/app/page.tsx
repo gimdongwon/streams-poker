@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { InstantGame } from "@/components/game/InstantGame";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Capacitor } from "@capacitor/core";
 import { useAuthStore } from "@/stores/authStore";
@@ -50,28 +51,30 @@ const BTN_PRIMARY =
 const BTN_SECONDARY =
   "inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-edge text-snow text-sm font-bold whitespace-nowrap hover:border-haze active:translate-y-px transition-colors";
 
-// 루트: 웹 방문자에겐 마케팅 랜딩, 네이티브 앱에선 게임으로 바로 리다이렉트.
-const LandingPage = () => {
-  const t = useT();
+// 앱의 기존 세션은 로비로, 도전 링크와 신규 방문은 즉시 플레이로.
+function PlayEntry() {
   const router = useRouter();
   const { isLoggedIn, hasHydrated } = useAuthStore();
+  const code = useSearchParams().get("challenge");
+  const toLobby = Capacitor.isNativePlatform() && isLoggedIn && !code;
+  useEffect(() => {
+    if (hasHydrated && toLobby) router.replace("/lobby");
+  }, [toLobby, hasHydrated, router]);
+
+  if (!hasHydrated || toLobby) return <FullScreenLoading />;
+  return <InstantGame key={code} code={code} />;
+}
+
+export default function LandingPage() {
+  const t = useT();
+  const isLoggedIn = useAuthStore(s => s.isLoggedIn);
 
   // 초대 링크(?ref=)로 온 방문 기억 → 가입 시 보상 청구
   useEffect(() => {
     captureReferral();
   }, []);
 
-  // 네이티브 앱(원격 URL 래퍼)은 랜딩을 건너뛰고 바로 게임으로.
-  const isNative = Capacitor.isNativePlatform();
-  useEffect(() => {
-    if (!isNative || !hasHydrated) return;
-    router.replace(isLoggedIn ? "/lobby" : "/login");
-  }, [isNative, hasHydrated, isLoggedIn, router]);
-
-  if (isNative) return <FullScreenLoading />;
-
-  // 웹 CTA: /login 은 로그인 상태면 /lobby 로 보내주므로 양쪽 모두 안전한 진입점.
-  const playHref = "/login";
+  const playHref = "#play";
 
   const features = ["daily", "multi", "strategy", "rank"] as const;
 
@@ -151,18 +154,20 @@ const LandingPage = () => {
       {/* z-30: 히어로 보드의 슬롯 번호 배지(z-20)보다 위 */}
       <header className="sticky top-0 z-30 bg-void/90 backdrop-blur-sm">
         <div className="mx-auto w-full max-w-5xl px-5 h-16 flex items-center justify-between">
-          <Logo size="sm" />
+          <Logo size="sm" link={isLoggedIn} />
           <div className="flex items-center gap-3">
             <LanguageToggle />
             <Link
-              href={playHref}
-              className="hidden sm:inline-flex items-center h-9 px-4 rounded-lg bg-neon-cyan text-void text-xs font-extrabold whitespace-nowrap hover:bg-snow transition-colors"
+              href={isLoggedIn ? "/lobby" : "/login"}
+              className="inline-flex items-center h-9 px-4 rounded-lg bg-neon-cyan text-void text-xs font-extrabold whitespace-nowrap hover:bg-snow transition-colors"
             >
-              {t("landing.cta.play")}
+              {t(isLoggedIn ? "quick.lobby" : "quick.account")}
             </Link>
           </div>
         </div>
       </header>
+
+      <Suspense fallback={<FullScreenLoading />}><PlayEntry /></Suspense>
 
       {/* 히어로: 왼쪽 카피 + 오른쪽 실제 게임 보드 */}
       <section className="mx-auto w-full max-w-5xl px-5 pt-10 pb-20 sm:pt-16 sm:pb-28 grid gap-12 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-center">
@@ -348,5 +353,3 @@ const LandingPage = () => {
     </main>
   );
 };
-
-export default LandingPage;
